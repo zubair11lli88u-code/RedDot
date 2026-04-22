@@ -1,0 +1,27 @@
+[Unit]
+Description=Capy-proxy — OpenAI-compatible shim backed by Capy Captain threads
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__OPENCLAW_USER__
+Group=__OPENCLAW_USER__
+WorkingDirectory=__HOME_DIR__
+EnvironmentFile=/etc/openclaw.env
+ExecStart=/usr/bin/python3 /opt/openclaw-telegram/capy-proxy.py
+Restart=always
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=__HOME_DIR__/.openclaw
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target

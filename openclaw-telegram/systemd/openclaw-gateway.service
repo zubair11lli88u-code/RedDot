@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenClaw Gateway — personal AI assistant bound to Telegram
+After=network-online.target capy-proxy.service
+Wants=network-online.target
+Requires=capy-proxy.service
+
+[Service]
+Type=simple
+User=__OPENCLAW_USER__
+Group=__OPENCLAW_USER__
+WorkingDirectory=__HOME_DIR__
+EnvironmentFile=/etc/openclaw.env
+Environment=HOME=__HOME_DIR__
+# Give the proxy a second to come up before the gateway tries to probe it
+ExecStartPre=/bin/sh -c 'for i in 1 2 3 4 5; do curl -fsS http://127.0.0.1:${PROXY_PORT}/v1/models >/dev/null && exit 0 || sleep 2; done; exit 1'
+ExecStart=/usr/bin/openclaw gateway run
+Restart=always
+RestartSec=10
+TimeoutStartSec=120
+
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
