@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RedDot Web Terminal</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: #0b0b0b;
+        color: #e6e6e6;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 14px;
+      }
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+      }
+      header {
+        padding: 8px 12px;
+        background: #161616;
+        border-bottom: 1px solid #222;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #e23a3a;
+        box-shadow: 0 0 6px #e23a3a;
+      }
+      header h1 {
+        font-size: 13px;
+        font-weight: 500;
+        margin: 0;
+        color: #ccc;
+        letter-spacing: 0.5px;
+      }
+      #output {
+        flex: 1;
+        overflow: auto;
+        padding: 12px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      #output .prompt {
+        color: #6cf;
+      }
+      #output .cmd {
+        color: #fff;
+      }
+      #output .stdout {
+        color: #d4d4d4;
+      }
+      #output .stderr {
+        color: #ff8080;
+      }
+      #output .meta {
+        color: #888;
+        font-style: italic;
+      }
+      form {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        background: #111;
+        border-top: 1px solid #222;
+      }
+      .prompt-label {
+        color: #6cf;
+        user-select: none;
+      }
+      input[type="text"] {
+        flex: 1;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: #fff;
+        font: inherit;
+      }
+      button {
+        background: #2a2a2a;
+        color: #eee;
+        border: 1px solid #333;
+        padding: 4px 12px;
+        font: inherit;
+        cursor: pointer;
+        border-radius: 3px;
+      }
+      button:hover { background: #333; }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <span class="dot" aria-hidden="true"></span>
+        <h1>RedDot Web Terminal</h1>
+      </header>
+      <div id="output" aria-live="polite"></div>
+      <form id="form" autocomplete="off">
+        <span class="prompt-label">$</span>
+        <input id="cmd" type="text" placeholder="type a command and press Enter" autofocus />
+        <button type="submit" id="run">Run</button>
+      </form>
+    </div>
+
+    <script>
+      const output = document.getElementById('output');
+      const form = document.getElementById('form');
+      const input = document.getElementById('cmd');
+      const runBtn = document.getElementById('run');
+
+      const history = [];
+      let historyIdx = -1;
+
+      function append(className, text) {
+        if (!text) return;
+        const span = document.createElement('span');
+        span.className = className;
+        span.textContent = text.endsWith('\n') ? text : text + '\n';
+        output.appendChild(span);
+      }
+
+      function scrollToBottom() {
+        output.scrollTop = output.scrollHeight;
+      }
+
+      async function runCommand(command) {
+        append('prompt', '$ ');
+        // Append the command on the same line as the prompt.
+        const lastPrompt = output.lastChild;
+        const cmdSpan = document.createElement('span');
+        cmdSpan.className = 'cmd';
+        cmdSpan.textContent = command + '\n';
+        // Replace trailing newline of prompt with the command.
+        lastPrompt.textContent = '$ ';
+        output.appendChild(cmdSpan);
+
+        runBtn.disabled = true;
+        try {
+          const res = await fetch('/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ command }),
+          });
+          const data = await res.json();
+          if (data.stdout) append('stdout', data.stdout);
+          if (data.stderr) append('stderr', data.stderr);
+          if (data.code !== 0) {
+            append('meta', `[exit ${data.code}]`);
+          }
+        } catch (err) {
+          append('stderr', 'Request failed: ' + err.message);
+        } finally {
+          runBtn.disabled = false;
+          scrollToBottom();
+          input.focus();
+        }
+      }
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const command = input.value.trim();
+        if (!command) return;
+        history.push(command);
+        historyIdx = history.length;
+        input.value = '';
+        runCommand(command);
+      });
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowUp') {
+          if (history.length === 0) return;
+          historyIdx = Math.max(0, historyIdx - 1);
+          input.value = history[historyIdx] || '';
+          e.preventDefault();
+        } else if (e.key === 'ArrowDown') {
+          if (history.length === 0) return;
+          historyIdx = Math.min(history.length, historyIdx + 1);
+          input.value = history[historyIdx] || '';
+          e.preventDefault();
+        } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+          output.innerHTML = '';
+          e.preventDefault();
+        }
+      });
+
+      // Welcome banner.
+      append('meta', 'RedDot Web Terminal — commands run on the server. Local-dev use only.');
+      append('meta', 'Tip: Up/Down for history, Ctrl+L to clear.');
+    </script>
+  </body>
+</html>
